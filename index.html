@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>VR Rave</title>
+<style>
+body{margin:0;background:#05010c;color:#fff;font:16px/1.4 system-ui,sans-serif;overflow:hidden}
+#ui{position:fixed;left:0;right:0;top:0;padding:16px;display:flex;flex-wrap:wrap;gap:10px;align-items:center;background:linear-gradient(#05010cee,#05010c00);z-index:5}
+h1{margin:0 12px 0 0;font-size:28px;letter-spacing:1px;color:#ff2bd6}
+input{font-size:16px;padding:10px;border-radius:8px;border:1px solid #6a2bff;background:#120526;color:#fff;width:min(360px,90vw)}
+button{font-size:16px;padding:10px 16px;border-radius:8px;border:0;background:#6a2bff;color:#fff;cursor:pointer;min-height:44px}
+button.alt{background:#ff2bd6}
+#yt{position:fixed;right:10px;bottom:10px;width:240px;height:135px;z-index:5;opacity:.85}
+#msg{width:100%;font-size:14px;color:#c9b6ff}
+</style>
+</head>
+<body>
+<div id="ui">
+  <h1>VR RAVE</h1>
+  <input id="link" placeholder="Paste a YouTube link (Calvin Harris, Kettama...)">
+  <button id="play" class="alt">Play YouTube</button>
+  <button id="beat">Built-in beat</button>
+  <label>BPM <input id="bpm" type="number" value="126" style="width:80px"></label>
+  <div id="msg">1) Paste a link and hit Play YouTube (or Built-in beat). 2) Press ENTER VR at the bottom. Move with the left thumbstick.</div>
+</div>
+<div id="yt"><div id="ytp"></div></div>
+<script src="https://www.youtube.com/iframe_api"></script>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
+<script type="module">
+import * as THREE from 'three';
+import {VRButton} from 'three/addons/webxr/VRButton.js';
+
+const $=id=>document.getElementById(id);
+const renderer=new THREE.WebGLRenderer({antialias:true});
+renderer.setSize(innerWidth,innerHeight);renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+renderer.xr.enabled=true;document.body.appendChild(renderer.domElement);
+document.body.appendChild(VRButton.createButton(renderer));
+const scene=new THREE.Scene();scene.background=new THREE.Color(0x05010c);scene.fog=new THREE.FogExp2(0x0a0218,0.045);
+const camera=new THREE.PerspectiveCamera(70,innerWidth/innerHeight,0.05,200);
+const rig=new THREE.Group();rig.add(camera);scene.add(rig);camera.position.set(0,1.6,6);
+addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)});
+
+scene.add(new THREE.AmbientLight(0x221144,1));
+// floor tiles that light up
+const tiles=[];const tg=new THREE.PlaneGeometry(1.9,1.9);
+for(let x=-8;x<8;x++)for(let z=-10;z<6;z++){const m=new THREE.MeshBasicMaterial({color:0x110022});const t=new THREE.Mesh(tg,m);t.rotation.x=-Math.PI/2;t.position.set(x*2+1,0,z*2+1);scene.add(t);tiles.push(t)}
+// walls
+const wallM=new THREE.MeshStandardMaterial({color:0x0c0618,roughness:.9});
+[[0,6,-21,40,12,0],[ -16,6,-6,30,12,Math.PI/2],[16,6,-6,30,12,-Math.PI/2]].forEach(([x,y,z,w,h,r])=>{const p=new THREE.Mesh(new THREE.PlaneGeometry(w,h),wallM);p.position.set(x,y,z);p.rotation.y=r;scene.add(p)});
+// stage + DJ booth
+const stage=new THREE.Mesh(new THREE.BoxGeometry(14,1,5),new THREE.MeshStandardMaterial({color:0x1a0b33}));stage.position.set(0,.5,-17);scene.add(stage);
+const booth=new THREE.Mesh(new THREE.BoxGeometry(4,1.2,1.2),new THREE.MeshStandardMaterial({color:0x222,emissive:0x330044}));booth.position.set(0,1.6,-16);scene.add(booth);
+const dj=makePerson(0xff2bd6);dj.position.set(0,1,-17);scene.add(dj);
+// giant LED screen
+const screenC=document.createElement('canvas');screenC.width=512;screenC.height=256;const sx=screenC.getContext('2d');
+const screenT=new THREE.CanvasTexture(screenC);
+const screen=new THREE.Mesh(new THREE.PlaneGeometry(16,8),new THREE.MeshBasicMaterial({map:screenT}));screen.position.set(0,7,-20.9);scene.add(screen);
+// speakers
+for(const s of[-6,6]){const sp=new THREE.Mesh(new THREE.BoxGeometry(2,4,1.5),new THREE.MeshStandardMaterial({color:0x111}));sp.position.set(s,3,-17);scene.add(sp)}
+// lasers
+const lasers=[];const lc=[0x00ffcc,0xff2bd6,0x6a2bff,0x00ff44,0xff0044];
+for(let i=0;i<14;i++){const g=new THREE.CylinderGeometry(.02,.02,40,6);g.translate(0,20,0);const l=new THREE.Mesh(g,new THREE.MeshBasicMaterial({color:lc[i%5],transparent:true,opacity:.8,blending:THREE.AdditiveBlending}));l.position.set(-7+i*1.08,1,-19);scene.add(l);lasers.push(l)}
+// spotlights
+const spots=[];for(let i=0;i<4;i++){const s=new THREE.PointLight(lc[i],20,25);s.position.set(-9+i*6,8,-8);scene.add(s);spots.push(s)}
+// disco ball
+const ball=new THREE.Mesh(new THREE.IcosahedronGeometry(.8,2),new THREE.MeshStandardMaterial({color:0xffffff,metalness:1,roughness:.1,flatShading:true}));ball.position.set(0,9,-6);scene.add(ball);
+// crowd
+function makePerson(c){const g=new THREE.Group();const m=new THREE.MeshStandardMaterial({color:0x222,emissive:c,emissiveIntensity:.35});
+const body=new THREE.Mesh(new THREE.CapsuleGeometry(.25,.7,4,8),m);body.position.y=.7;g.add(body);
+const head=new THREE.Mesh(new THREE.SphereGeometry(.2,12,12),m);head.position.y=1.45;g.add(head);
+for(const s of[-1,1]){const a=new THREE.Mesh(new THREE.CapsuleGeometry(.07,.55,4,6),m);a.position.set(s*.33,1.25,0);a.userData.s=s;g.add(a);g.userData['a'+s]=a}
+return g}
+const crowd=[];for(let i=0;i<90;i++){const p=makePerson(lc[i%5]);p.position.set((Math.random()-.5)*26,0,-13+Math.random()*16);if(Math.abs(p.position.x)<1.2&&p.position.z>2)continue;p.rotation.y=Math.PI+(Math.random()-.5);p.userData.ph=Math.random()*6;scene.add(p);crowd.push(p)}
+// fog particles
+const pg=new THREE.BufferGeometry();const pa=new Float32Array(1500*3);for(let i=0;i<pa.length;i+=3){pa[i]=(Math.random()-.5)*30;pa[i+1]=Math.random()*10;pa[i+2]=-20+Math.random()*26}
+pg.setAttribute('position',new THREE.BufferAttribute(pa,3));const parts=new THREE.Points(pg,new THREE.PointsMaterial({size:.06,color:0xaa88ff,transparent:true,opacity:.6}));scene.add(parts);
+
+// ---- music ----
+let bpm=126,playing=false,startT=0,actx,mode='';
+$('bpm').oninput=e=>bpm=+e.target.value||126;
+let yt;window.onYouTubeIframeAPIReady=()=>{yt=new YT.Player('ytp',{width:240,height:135,playerVars:{playsinline:1}})};
+function ytId(u){const m=u.match(/(?:v=|youtu\.be\/|shorts\/|embed\/)([\w-]{11})/);return m?m[1]:(/^[\w-]{11}$/.test(u)?u:null)}
+$('play').onclick=()=>{const id=ytId($('link').value.trim());if(!id){$('msg').textContent='That does not look like a YouTube link.';return}
+stopBeat();if(yt&&yt.loadVideoById){yt.loadVideoById(id);playing=true;startT=performance.now();mode='yt';$('msg').textContent='Playing! Now press ENTER VR. Set BPM to match the song (most house is 120-128).'}else $('msg').textContent='YouTube player still loading, try again in a sec.'};
+let beatTimer;function stopBeat(){clearInterval(beatTimer)}
+$('beat').onclick=()=>{if(yt&&yt.pauseVideo)yt.pauseVideo();actx=actx||new AudioContext();actx.resume();stopBeat();mode='beat';playing=true;startT=performance.now();let step=0;
+const bass=[0,0,3,0,5,0,3,7];
+beatTimer=setInterval(()=>{const t=actx.currentTime;const s=step%16;
+ if(s%4===0)kick(t);if(s%4===2)hat(t,.25);if(s%2===1)hat(t,.08);if(s===4||s===12)clap(t);
+ if(s%2===0)bassN(t,55*Math.pow(2,bass[(step>>1)%8]/12));if(s%8===0)chord(t);step++},60000/bpm/4);
+$('msg').textContent='Built-in beat playing. Now press ENTER VR.'};
+function env(g,t,a,d){g.gain.setValueAtTime(a,t);g.gain.exponentialRampToValueAtTime(.001,t+d)}
+function kick(t){const o=actx.createOscillator(),g=actx.createGain();o.frequency.setValueAtTime(150,t);o.frequency.exponentialRampToValueAtTime(40,t+.15);env(g,t,1,.4);o.connect(g).connect(actx.destination);o.start(t);o.stop(t+.4)}
+function noise(d){const b=actx.createBuffer(1,actx.sampleRate*d,actx.sampleRate),c=b.getChannelData(0);for(let i=0;i<c.length;i++)c[i]=Math.random()*2-1;const s=actx.createBufferSource();s.buffer=b;return s}
+function hat(t,v){const s=noise(.05),f=actx.createBiquadFilter(),g=actx.createGain();f.type='highpass';f.frequency.value=8000;env(g,t,v,.05);s.connect(f).connect(g).connect(actx.destination);s.start(t)}
+function clap(t){const s=noise(.2),f=actx.createBiquadFilter(),g=actx.createGain();f.type='bandpass';f.frequency.value=1500;env(g,t,.5,.2);s.connect(f).connect(g).connect(actx.destination);s.start(t)}
+function bassN(t,fr){const o=actx.createOscillator(),f=actx.createBiquadFilter(),g=actx.createGain();o.type='sawtooth';o.frequency.value=fr;f.type='lowpass';f.frequency.setValueAtTime(900,t);f.frequency.exponentialRampToValueAtTime(150,t+.2);env(g,t,.25,.22);o.connect(f).connect(g).connect(actx.destination);o.start(t);o.stop(t+.25)}
+function chord(t){[220,261.6,329.6].forEach(fr=>{const o=actx.createOscillator(),g=actx.createGain();o.type='triangle';o.frequency.value=fr;env(g,t,.06,.9);o.connect(g).connect(actx.destination);o.start(t);o.stop(t+1)})}
+
+// ---- movement ----
+const keys={};addEventListener('keydown',e=>keys[e.key]=1);addEventListener('keyup',e=>keys[e.key]=0);
+let yaw=0,drag=false,lx=0;renderer.domElement.onpointerdown=e=>{drag=true;lx=e.clientX};addEventListener('pointerup',()=>drag=false);
+addEventListener('pointermove',e=>{if(drag){yaw-=(e.clientX-lx)*.005;lx=e.clientX}});
+
+const clock=new THREE.Clock();const tmp=new THREE.Vector3();
+renderer.setAnimationLoop(()=>{const dt=Math.min(clock.getDelta(),.05),now=performance.now();
+ const beatLen=60000/bpm,ph=playing?((now-startT)%beatLen)/beatLen:0,pulse=playing?Math.pow(1-ph,3):0,beatN=playing?Math.floor((now-startT)/beatLen):0,t=now/1000;
+ // move
+ let mx=0,mz=0;if(keys.w||keys.ArrowUp)mz=-1;if(keys.s||keys.ArrowDown)mz=1;if(keys.a||keys.ArrowLeft)mx=-1;if(keys.d||keys.ArrowRight)mx=1;
+ const sess=renderer.xr.getSession();let turn=0;
+ if(sess)for(const src of sess.inputSources){const gp=src.gamepad;if(!gp)continue;const ax=gp.axes;if(src.handedness==='left'){mx+=ax[2]||0;mz+=ax[3]||0}else if(src.handedness==='right')turn=-(ax[2]||0)}
+ if(sess){rig.rotation.y+=turn*dt*1.5}else{camera.rotation.y=yaw}
+ if(mx||mz){(sess?renderer.xr.getCamera():camera).getWorldDirection(tmp);tmp.y=0;tmp.normalize();const right=new THREE.Vector3(-tmp.z,0,tmp.x);
+  const tgt=sess?rig.position:camera.position;tgt.addScaledVector(tmp,-mz*dt*3).addScaledVector(right,mx*dt*3);tgt.x=THREE.MathUtils.clamp(tgt.x,-14,14);tgt.z=THREE.MathUtils.clamp(tgt.z,-14,8)}
+ // tiles
+ tiles.forEach((m,i)=>{const on=playing&&((i*7+beatN*3)%11<2);m.material.color.setHex(on?lc[(i+beatN)%5]:0x110022);if(on)m.material.color.multiplyScalar(.4+pulse*.6)});
+ lasers.forEach((l,i)=>{l.rotation.z=Math.sin(t*1.3+i*.5)*.7;l.rotation.x=-.5+Math.cos(t*.9+i)*.4;l.visible=playing&&((beatN>>2)%2===0?i%2===0:true);l.material.opacity=.4+pulse*.6});
+ spots.forEach((s,i)=>{s.intensity=playing?8+pulse*40:4;s.position.x=Math.sin(t*.7+i*2)*10});
+ ball.rotation.y+=dt;parts.rotation.y+=dt*.02;
+ crowd.forEach(p=>{const b=playing?Math.abs(Math.sin((now-startT)/beatLen*Math.PI+p.userData.ph*.2)):0;p.position.y=b*.18;p.userData.a1.rotation.z=playing?-2.6+Math.sin(t*4+p.userData.ph)*.4:-.2;p.userData['a-1'].rotation.z=playing?2.6+Math.sin(t*4+p.userData.ph+1)*.4:.2});
+ dj.position.y=1+pulse*.1;dj.rotation.y=Math.sin(t*2)*.3;
+ // screen
+ sx.fillStyle='#000';sx.fillRect(0,0,512,256);
+ for(let i=0;i<32;i++){const h=playing?(Math.abs(Math.sin(t*3+i*.7))*.6+pulse*.4)*220:6;sx.fillStyle=`hsl(${(i*10+t*40)%360},100%,60%)`;sx.fillRect(i*16+2,250-h,12,h)}
+ sx.fillStyle=`rgba(255,255,255,${.6+pulse*.4})`;sx.font='bold 54px sans-serif';sx.textAlign='center';sx.fillText('RAVE',256,80);screenT.needsUpdate=true;
+ renderer.render(scene,camera)});
+</script>
+</body>
+</html>
