@@ -53,7 +53,7 @@ setTimeout(()=>{if(!window.ytReady)$('msg').textContent='YouTube player is slow 
 const renderer=new THREE.WebGLRenderer({antialias:true});
 renderer.setSize(innerWidth,innerHeight);renderer.setPixelRatio(Math.min(devicePixelRatio,2));
 renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.2;
-renderer.xr.enabled=true;renderer.xr.setFoveation(1);
+renderer.xr.enabled=true;renderer.xr.setFoveation(1);renderer.xr.setFramebufferScaleFactor(.8);
 document.body.appendChild(renderer.domElement);
 document.body.appendChild(VRButton.createButton(renderer));
 
@@ -114,7 +114,7 @@ const beams=[];const coneG=new THREE.ConeGeometry(2.2,14,32,1,true);coneG.transl
 for(let i=0;i<8;i++){const g=new THREE.Group();g.position.set(-14+i*4,12,-10+(i%2)*8);scene.add(g);
  const m=glow(pal[i%6]);m.opacity=.08;const c=new THREE.Mesh(coneG,m);g.add(c);
  const head=new THREE.Mesh(new THREE.SphereGeometry(.25,12,12),new THREE.MeshBasicMaterial({color:pal[i%6]}));g.add(head);
- const L=new THREE.SpotLight(pal[i%6],60,30,.35,.6,1.5);L.target.position.set(0,-10,0);g.add(L,L.target);beams.push({g,m,L,head,i})}
+ let L={color:new THREE.Color(),intensity:0};if(i%2===0){L=new THREE.SpotLight(pal[i%6],60,30,.35,.6,1.5);L.target.position.set(0,-10,0);g.add(L,L.target)}beams.push({g,m,L,head,i})}
 
 // lasers (double layer for glow)
 const lasers=[];
@@ -129,7 +129,7 @@ const dots=new THREE.Group();ball.add(dots);
 for(let i=0;i<120;i++){const d=new THREE.Mesh(new THREE.PlaneGeometry(.25,.25),glow(0xffffff));const v=new THREE.Vector3().randomDirection().multiplyScalar(18);d.position.copy(v);d.lookAt(0,0,0);d.material.opacity=.5;dots.add(d)}
 
 // haze particles + confetti
-const N=3000,pg=new THREE.BufferGeometry(),pa=new Float32Array(N*3),pcol=new Float32Array(N*3);
+const N=1200,pg=new THREE.BufferGeometry(),pa=new Float32Array(N*3),pcol=new Float32Array(N*3);
 for(let i=0;i<N;i++){pa.set([(Math.random()-.5)*36,Math.random()*14,-22+Math.random()*34],i*3);new THREE.Color(pal[i%6]).toArray(pcol,i*3)}
 pg.setAttribute('position',new THREE.BufferAttribute(pa,3));pg.setAttribute('color',new THREE.BufferAttribute(pcol,3));
 const parts=new THREE.Points(pg,new THREE.PointsMaterial({size:.05,vertexColors:true,transparent:true,opacity:.7,blending:THREE.AdditiveBlending,depthWrite:false}));scene.add(parts);
@@ -148,7 +148,7 @@ function person(shirt,sk){const g=new THREE.Group();
  if(Math.random()<.4){const gs=new THREE.Mesh(new THREE.TorusGeometry(.1,.012,6,20),glow(pal[Math.floor(Math.random()*6)]));gs.rotation.x=Math.PI/2;gs.position.y=1.42;g.add(gs)}
  return g}
 const crowd=[];
-for(let i=0;i<110;i++){const x=(Math.random()-.5)*26,z=-14+Math.random()*18;if(Math.abs(x)<1.5&&z>1)continue;
+for(let i=0;i<70;i++){const x=(Math.random()-.5)*26,z=-14+Math.random()*18;if(Math.abs(x)<1.5&&z>1)continue;
  const p=person(pal[i%6],skin[i%5]);p.position.set(x,0,z);p.rotation.y=Math.PI+(Math.random()-.5)*.8+Math.atan2(x,z+17)*0;p.lookAt(0,0,-18);
  p.userData.ph=Math.random()*6;p.userData.style=i%3;scene.add(p);crowd.push(p)}
 const dj=person(0x111111,skin[1]);dj.position.set(0,1.2,-18);scene.add(dj);
@@ -227,7 +227,7 @@ renderer.setAnimationLoop(()=>{const dt=Math.min(clock.getDelta(),.05),now=perfo
  if(!xr){camera.rotation.set(pitch,yaw,0,'YXZ')}
  const cam=xr?renderer.xr.getCamera():camera;cam.getWorldPosition(hp);cam.getWorldQuaternion(hq);
  fwd.set(0,0,-1).applyQuaternion(hq);fwd.y=0;fwd.normalize();const right=new THREE.Vector3(-fwd.z,0,fwd.x);
- if(!isDJ&&(Math.abs(mx)>.1||Math.abs(mz)>.1)){rig.position.addScaledVector(fwd,-mz*dt*3).addScaledVector(right,mx*dt*3);rig.position.x=THREE.MathUtils.clamp(rig.position.x,-17,17);rig.position.z=THREE.MathUtils.clamp(rig.position.z,-14,13)}
+ if(!isDJ&&(Math.abs(mx)>.1||Math.abs(mz)>.1)){rig.position.addScaledVector(fwd,-mz*dt*6).addScaledVector(right,mx*dt*6);rig.position.x=THREE.MathUtils.clamp(rig.position.x,-17,17);rig.position.z=THREE.MathUtils.clamp(rig.position.z,-14,13)}
  // body follows head
  const headY=hp.y-rig.position.y,bodyYaw=Math.atan2(-fwd.x,-fwd.z);
  me.position.set(hp.x-fwd.x*.12,rig.position.y,hp.z-fwd.z*.12);me.rotation.y=bodyYaw;
@@ -263,7 +263,7 @@ renderer.setAnimationLoop(()=>{const dt=Math.min(clock.getDelta(),.05),now=perfo
  neon.forEach((n,i)=>{if(n.userData.spin){n.rotation.y+=dt*3;return}n.material.opacity=playing?.5+.5*Math.abs(Math.sin(t*2+i)):.4});
  boothFace.material.color.setHex(pal[bar%6]).multiplyScalar(.3+pulse*.7);
  spk.forEach(s=>s.scale.setScalar(1+pulse*.12));
- ball.rotation.y+=dt*.4;dots.children.forEach((d,i)=>d.material.opacity=playing?.25+.35*Math.abs(Math.sin(t*3+i)):.15);
+ ball.rotation.y+=dt*.4;
  parts.rotation.y+=dt*.015;
  // crowd dance
  crowd.forEach(p=>{const u=p.userData,beat=playing?el/bl*Math.PI:0,b=playing?Math.abs(Math.sin(beat+u.ph*.15)):0;
